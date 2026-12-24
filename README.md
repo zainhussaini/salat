@@ -1,5 +1,7 @@
 # salat
 
+[![Tests](https://github.com/zainhussaini/salat/actions/workflows/tests.yml/badge.svg)](https://github.com/zainhussaini/salat/actions/workflows/tests.yml)
+
 One of the pillars of Islam is salat, which is the act of praying five times a day. Each prayer has a specific time interval, defined in terms of the Sun's position, so anyone anywhere in the world can know when it is time to pray.
 
 However with modern computation most Muslims use calculated prayer times to determine when to pray instead of watching the Sun. This package performs accurate calculations using orbital dynamics equations instead of common approximations, and native Python tools like datetime to calculate these times.
@@ -43,6 +45,11 @@ There are many more methods in use around the world, so if there's any missing t
 ## Installation
 ```shell
 pip install salat
+```
+
+To use `CalculationMethod.MAKKAH` (which requires `hijridate` to detect Ramadan):
+```shell
+pip install "salat[full]"
 ```
 
 ## Example code
