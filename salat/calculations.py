@@ -272,16 +272,19 @@ def _bisect_time(
     diff_function: Callable[[dt.datetime], float],
     low: dt.datetime,
     high: dt.datetime,
+    rising: bool,
 ) -> dt.datetime:
     """Finds a root of ``diff_function`` in ``[low, high]`` via bisection."""
     f_low = diff_function(low)
+    f_high = diff_function(high)
+    if rising and (f_low > 0 or f_high < 0):
+        raise ValueError("Sun does not reach altitude")
+    if not rising and (f_low < 0 or f_high > 0):
+        raise ValueError("Sun does not reach altitude")
     if f_low == 0:
         return low
-    f_high = diff_function(high)
     if f_high == 0:
         return high
-    if (f_low < 0) == (f_high < 0):
-        raise ValueError("Sun does not reach altitude")
 
     for _ in range(MAX_ITERATIONS):
         mid = low + (high - low) / 2
@@ -335,7 +338,7 @@ def time_altitude(
         low = zenith
         high = zenith + dt.timedelta(hours=12)
 
-    return _bisect_time(calc_difference, low, high)
+    return _bisect_time(calc_difference, low, high, rising)
 
 
 def time_shadow_factor(
@@ -373,4 +376,4 @@ def time_shadow_factor(
         low = zenith
         high = zenith + dt.timedelta(hours=12)
 
-    return _bisect_time(calc_difference, low, high)
+    return _bisect_time(calc_difference, low, high, rising)

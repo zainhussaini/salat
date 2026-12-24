@@ -429,3 +429,24 @@ def test_kepler_solve_near_zero():
         for e in (0.016709, 0.5, 0.99):
             E = kepler_solve(M, e)
             assert math.isclose(E - e * math.sin(E), M, abs_tol=1e-12)
+
+
+def test_polar_equinox_wrong_direction_raises():
+    # Near the poles at the equinoxes, declination drift dominates hour angle so altitude
+    # moves monotonically all day. Requesting the opposite crossing direction must fail
+    # instead of returning a setting time for rising=True (or vice versa).
+    horizon = -math.radians(50 / 60)
+
+    z_sep25 = time_zenith(dt.date(2026, 9, 25), 0.0, dt.timezone.utc)
+    for lat in (90.0, 89.99):
+        with pytest.raises(ValueError, match="Sun does not reach altitude"):
+            time_altitude(z_sep25, horizon, lat, rising=True)
+
+    z_sep20 = time_zenith(dt.date(2026, 9, 20), 0.0, dt.timezone.utc)
+    with pytest.raises(ValueError, match="Sun does not reach altitude"):
+        time_altitude(z_sep20, horizon, -90.0, rising=False)
+
+    # Also covers the exact-zero endpoint case (f_low == 0, f_high < 0)
+    z_sep23 = time_zenith(dt.date(2026, 9, 23), 0.0, dt.timezone.utc)
+    with pytest.raises(ValueError, match="Sun does not reach altitude"):
+        time_shadow_factor(z_sep23, 1, 90.0, rising=True)
