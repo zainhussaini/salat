@@ -1,216 +1,125 @@
 import salat
 import datetime as dt
+import json
 import math
+from pathlib import Path
+from zoneinfo import ZoneInfo
+import pytest
 import pytz
 
 
-KAABAH_LAT_LONG = (21.422487, 39.826206)
-EMPIRE_STATE_BUILDING_LAT_LONG = (40.748817, -73.985428)
-EPOCH_DATE = dt.date(2000, 1, 1)
-DEFAULT_TIME_CLOSE_DELTA_MINS = 1
+PRAYTIMES_FIXTURE = Path(__file__).parent / "data" / "praytimes_reference.json"
+PRAYTIMES_CASES = json.loads(PRAYTIMES_FIXTURE.read_text())["cases"]
 
 
-def output_correct(
-    times: "dict[str, dt.datetime]",
-    true_times: "dict[str, dt.datetime]",
-    delta: dt.timedelta = None,
-) -> bool:
-    """Checks that two output lists represent the same times"""
-    if delta is None:
-        delta = dt.timedelta(minutes=DEFAULT_TIME_CLOSE_DELTA_MINS)
+@pytest.mark.parametrize("case", PRAYTIMES_CASES, ids=lambda c: c["id"])
+def test_praytimes_reference(case):
+    """Compare all 7 methods and both Asr schools against PrayTimes v3.2 (unrounded)."""
+    calc_method = salat.CalculationMethod[case["method"]]
+    asr_method = salat.AsrMethod[case["asr"]]
+    date = dt.date.fromisoformat(case["date"])
+    timezone = ZoneInfo(case["timezone"])
 
-    assert times.keys() == true_times.keys()
+    pt = salat.PrayerTimes(calc_method, asr_method)
+    times = pt.calc_times(date, timezone, case["longitude"], case["latitude"])
 
-    for name in times:
-        time = times[name]
-        true_time = true_times[name]
-        assert math.isclose(
-            (time - true_time).total_seconds(),
-            0,
-            rel_tol=0,
-            abs_tol=delta.total_seconds(),
+    for name, ref_iso in case["times_utc_iso"].items():
+        ref_utc = dt.datetime.fromisoformat(ref_iso.replace("Z", "+00:00"))
+        actual_utc = times[name].astimezone(dt.timezone.utc)
+        assert math.isclose((actual_utc - ref_utc).total_seconds(), 0, abs_tol=2.0), (
+            f"{case['id']} {name}: got {actual_utc.isoformat()}, ref {ref_utc.isoformat()}"
         )
+        assert times[name].tzinfo == timezone
 
 
-def output_timezone_correct(times: "dict[str, dt.datetime]", timezone: dt.timezone):
-    for name, time in times.items():
-        assert time.tzinfo is not None
-        assert time.utcoffset() == timezone.utcoffset(time.replace(tzinfo=None))
+def test_makkah_ramadan_transitions():
+    from hijridate import Hijri
+
+    ramadan_start = Hijri(1447, 9, 1).to_gregorian()
+    shawwal_start = Hijri(1447, 10, 1).to_gregorian()
+    eve_ramadan = dt.date(ramadan_start.year, ramadan_start.month, ramadan_start.day) - dt.timedelta(days=1)
+    day1_ramadan = dt.date(ramadan_start.year, ramadan_start.month, ramadan_start.day)
+    eve_eid = dt.date(shawwal_start.year, shawwal_start.month, shawwal_start.day) - dt.timedelta(days=1)
+
+    pt = salat.PrayerTimes(salat.CalculationMethod.MAKKAH)
+    for date, expected_minutes in [
+        (eve_ramadan, 120),
+        (day1_ramadan, 120),
+        (eve_eid, 90),
+    ]:
+        times = pt.calc_times(date, dt.timezone(dt.timedelta(hours=3)), 39.8262, 21.4225)
+        offset = times["isha"].astimezone(dt.timezone.utc) - times["maghrib"].astimezone(dt.timezone.utc)
+        assert offset == dt.timedelta(minutes=expected_minutes)
 
 
-def parse_line(
-    line: str, date: dt.date, timezone: dt.tzinfo
-) -> "dict[str, dt.datetime]":
-    """Converts string of times to package output format for direct comparison"""
-    # example line: "05:53 AM  06:58 AM  12:24 PM  03:29 PM  05:50 PM  06:56 PM"
-    times = [a.strip() for a in line.split("  ")]
-
-    hour_minute = []
-    for time in times:
-        h, mp = time.split(":")
-        m, p = mp.split(" ")
-        if p.upper() == "AM":
-            hour = int(h)
-            if h == "12":
-                hour = 0
-        elif p.upper() == "PM":
-            hour = int(h) + 12
-            if h == "12":
-                hour = 12
-        minute = int(m)
-        hour_minute.append((hour, minute))
-    assert len(hour_minute) == 6
-
-    true_times = []
-    for hour, minute in hour_minute:
-        if hasattr(timezone, "localize"):
-            true_time = timezone.localize(
-                dt.datetime(date.year, date.month, date.day, hour, minute)
-            )
-        else:
-            true_time = dt.datetime(
-                date.year, date.month, date.day, hour, minute, tzinfo=timezone
-            )
-        true_times.append(true_time)
-    assert len(true_times) == 6
-
-    names = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]
-    return {names[i]: true_times[i] for i in range(6)}
+@pytest.mark.parametrize(
+    "longitude,latitude,offset_hours",
+    [
+        (-157.43, 1.87, 14),    # Kiritimati, Kiribati
+        (-171.76, -13.83, 13),  # Apia, Samoa
+        (174.76, -36.85, 13),   # Auckland, NZ (NZDT)
+        (-176.48, 0.19, -12),   # Baker Island
+        (179.0, 0.0, -12),      # Synthetic extreme opposite sign
+    ],
+)
+def test_date_line_opposite_sign_zones(longitude, latitude, offset_hours):
+    date = dt.date(2026, 12, 24)
+    tz = dt.timezone(dt.timedelta(hours=offset_hours))
+    times = salat.PrayerTimes(salat.CalculationMethod.MWL).calc_times(
+        date, tz, longitude, latitude
+    )
+    assert times["dhuhr"].astimezone(tz).date() == date
+    utc_times = [t.astimezone(dt.timezone.utc) for t in times.values()]
+    assert all(a < b for a, b in zip(utc_times, utc_times[1:]))
+    for t in times.values():
+        assert t.utcoffset() == dt.timedelta(hours=offset_hours)
 
 
-def test_parse_lines1():
-    """Tests that parse_line function works correctly by converting and converting back"""
-    line = "05:53 AM   06:58 AM   12:24 PM   03:29 PM   05:50 PM   06:56 PM"
-    date = dt.date(1970, 1, 1)
-    timezone = dt.timezone(dt.timedelta(hours=-5), "EST")
+@pytest.mark.parametrize("tz_factory", [ZoneInfo, pytz.timezone])
+def test_dst_transitions(tz_factory):
+    tz = tz_factory("America/New_York")
+    pt = salat.PrayerTimes(salat.CalculationMethod.ISNA)
+    lon, lat = -74.0060, 40.7128
 
-    true_times = parse_line(line, date, timezone)
-    line_from_true_times = "   ".join(true_times[name].strftime("%I:%M %p") for name in true_times)
-    assert line == line_from_true_times
+    # Spring forward: 2026-03-08 02:00 EST (-5) -> 03:00 EDT (-4) (all prayers are after 02:00)
+    before_spring = pt.calc_times(dt.date(2026, 3, 7), tz, lon, lat)
+    on_spring = pt.calc_times(dt.date(2026, 3, 8), tz, lon, lat)
+    assert all(t.utcoffset() == dt.timedelta(hours=-5) for t in before_spring.values())
+    assert all(t.utcoffset() == dt.timedelta(hours=-4) for t in on_spring.values())
+    assert on_spring["dhuhr"].date() == dt.date(2026, 3, 8)
+    spring_utc = [t.astimezone(dt.timezone.utc) for t in on_spring.values()]
+    assert all(a < b for a, b in zip(spring_utc, spring_utc[1:]))
 
-
-def test_parse_lines2():
-    """Same as test_parse_lines1 except with pytz timezone"""
-    line = "05:53 AM   06:58 AM   12:24 PM   03:29 PM   05:50 PM   06:56 PM"
-    date = dt.date(1970, 1, 1)
-    timezone = pytz.timezone("US/Eastern")
-
-    true_times = parse_line(line, date, timezone)
-    line_from_true_times = "   ".join(true_times[name].strftime("%I:%M %p") for name in true_times)
-    assert line == line_from_true_times
-
-
-def test1():
-    # https://www.islamicfinder.org/prayer-times/
-    line = "05:59 AM   07:20 AM   12:00 PM   02:21 PM   04:39 PM   06:01 PM"
-
-    lat, long = EMPIRE_STATE_BUILDING_LAT_LONG
-    date = EPOCH_DATE
-    timezone = dt.timezone(dt.timedelta(hours=-5), "EST")
-    calc_method = salat.CalculationMethod.ISNA
-    asr_method = salat.AsrMethod.STANDARD
-
-    pt = salat.PrayerTimes(calc_method, asr_method)
-    times = pt.calc_times(date, timezone, long, lat)
-    true_times = parse_line(line, date, timezone)
-
-    output_correct(times, true_times)
-    output_timezone_correct(times, timezone)
+    # Fall back: 2026-11-01 02:00 EDT (-4) -> 01:00 EST (-5) (all prayers are after 02:00)
+    before_fall = pt.calc_times(dt.date(2026, 10, 31), tz, lon, lat)
+    on_fall = pt.calc_times(dt.date(2026, 11, 1), tz, lon, lat)
+    assert all(t.utcoffset() == dt.timedelta(hours=-4) for t in before_fall.values())
+    assert all(t.utcoffset() == dt.timedelta(hours=-5) for t in on_fall.values())
+    assert on_fall["dhuhr"].date() == dt.date(2026, 11, 1)
+    fall_utc = [t.astimezone(dt.timezone.utc) for t in on_fall.values()]
+    assert all(a < b for a, b in zip(fall_utc, fall_utc[1:]))
 
 
-def test2():
-    # https://www.islamicfinder.org/prayer-times/
-    line = "05:40 AM   06:58 AM   12:24 PM   03:29 PM   05:50 PM   07:05 PM"
+def test_high_latitudes():
+    pt = salat.PrayerTimes(salat.CalculationMethod.MWL)
+    oslo_tz = ZoneInfo("Europe/Oslo")
 
-    lat, long = KAABAH_LAT_LONG
-    date = EPOCH_DATE
-    timezone = pytz.timezone("Asia/Riyadh")
-    calc_method = salat.CalculationMethod.MWL
-    asr_method = salat.AsrMethod.STANDARD
+    # Equinox and winter work cleanly at 59.9°N
+    for date in (dt.date(2026, 3, 21), dt.date(2026, 12, 21)):
+        times = pt.calc_times(date, oslo_tz, 10.7522, 59.9139)
+        utc_times = [t.astimezone(dt.timezone.utc) for t in times.values()]
+        assert all(a < b for a, b in zip(utc_times, utc_times[1:]))
 
-    pt = salat.PrayerTimes(calc_method, asr_method)
-    times = pt.calc_times(date, timezone, long, lat)
-    true_times = parse_line(line, date, timezone)
+    # Summer solstice white night at 59.9°N never reaches -18°
+    with pytest.raises(ValueError, match="Sun does not reach altitude"):
+        pt.calc_times(dt.date(2026, 6, 21), oslo_tz, 10.7522, 59.9139)
 
-    output_correct(times, true_times)
-    output_timezone_correct(times, timezone)
+    # London 2026-05-22 is the last day before MWL persistent twilight (isha crosses midnight to 05-23)
+    london_tz = ZoneInfo("Europe/London")
+    london = pt.calc_times(dt.date(2026, 5, 22), london_tz, -0.1278, 51.5074)
+    london_utc = [t.astimezone(dt.timezone.utc) for t in london.values()]
+    assert all(a < b for a, b in zip(london_utc, london_utc[1:]))
+    assert london["isha"].date() == dt.date(2026, 5, 23)
 
-
-def test3():
-    # https://www.islamicfinder.org/prayer-times/
-    line = "05:37 AM   06:58 AM   12:24 PM   03:29 PM   05:50 PM   07:50 PM"
-
-    lat, long = KAABAH_LAT_LONG
-    date = EPOCH_DATE
-    timezone = dt.timezone(dt.timedelta(hours=3), "AST")
-    calc_method = salat.CalculationMethod.MAKKAH
-    asr_method = salat.AsrMethod.STANDARD
-
-    pt = salat.PrayerTimes(calc_method, asr_method)
-    times = pt.calc_times(date, timezone, long, lat)
-    true_times = parse_line(line, date, timezone)
-
-    output_correct(times, true_times)
-    output_timezone_correct(times, timezone)
-
-
-def test4():
-    # https://www.islamicfinder.org/prayer-times/
-    line = "05:41 AM  06:59 AM  12:34 PM  03:46 PM  06:09 PM  07:39 PM"
-
-    lat, long = KAABAH_LAT_LONG
-    date = dt.date(2000, 1, 30)
-    timezone = pytz.timezone("Asia/Riyadh")
-    calc_method = salat.CalculationMethod.MAKKAH
-    asr_method = salat.AsrMethod.STANDARD
-
-    pt = salat.PrayerTimes(calc_method, asr_method)
-    times = pt.calc_times(date, timezone, long, lat)
-    true_times = parse_line(line, date, timezone)
-
-    output_correct(times, true_times)
-    output_timezone_correct(times, timezone)
-
-
-def test5():
-    # https://www.islamicfinder.org/prayer-times/
-    # Note: this website does not adjust Maghrib angle correctly, so the output was adjusted
-    # manually
-    line = "05:49 AM  06:58 AM  12:24 PM  03:29 PM  06:04 PM  06:51 PM"
-
-    lat, long = KAABAH_LAT_LONG
-    date = EPOCH_DATE
-    timezone = pytz.timezone("Asia/Riyadh")
-    calc_method = salat.CalculationMethod.JAFARI
-    asr_method = salat.AsrMethod.STANDARD
-
-    pt = salat.PrayerTimes(calc_method, asr_method)
-    times = pt.calc_times(date, timezone, long, lat)
-    true_times = parse_line(line, date, timezone)
-
-    output_correct(times, true_times)
-    output_timezone_correct(times, timezone)
-
-
-def test6():
-    # https://www.islamicfinder.org/prayer-times/
-    line = "04:45 AM   05:58 AM   11:52 AM   03:14 PM   05:46 PM   06:55 PM"
-
-    lat, long = -6.6432601, 106.1872718
-    date = dt.date(2023, 5, 22)
-    timezone = pytz.timezone("Asia/Jakarta")
-    calc_method = salat.CalculationMethod.MWL
-    asr_method = salat.AsrMethod.STANDARD
-
-    pt = salat.PrayerTimes(calc_method, asr_method)
-    times = pt.calc_times(date, timezone, long, lat)
-    true_times = parse_line(line, date, timezone)
-
-    output_correct(times, true_times)
-    output_timezone_correct(times, timezone)
-
-
-# TODO:
-# 1. check locations where signs of longitude and timezone offset are different (ie. long = -170, timezone= +12)
-# 2. check daylight savings time transition points
-# 3. check high latitudes
+    with pytest.raises(ValueError, match="Sun does not reach altitude"):
+        pt.calc_times(dt.date(2026, 5, 23), london_tz, -0.1278, 51.5074)

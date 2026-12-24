@@ -1,0 +1,244 @@
+{
+  "source": "praytime@3.2.0 (https://praytimes.org, MIT license)",
+  "notes": "Generated with round=none, format=x (UTC ms), iterations=3, highLats=None, maghrib=0 min for Sunni methods (exact sunset). Makkah case is non-Ramadan (90 min after Maghrib).",
+  "cases": [
+    {
+      "id": "isna_nyc_2000_01_01_std",
+      "method": "ISNA",
+      "asr": "STANDARD",
+      "date": "2000-01-01",
+      "timezone": "America/New_York",
+      "latitude": 40.7128,
+      "longitude": -74.006,
+      "times_utc_iso": {
+        "fajr": "2000-01-01T10:58:08.009Z",
+        "sunrise": "2000-01-01T12:20:03.718Z",
+        "dhuhr": "2000-01-01T16:59:25.539Z",
+        "asr": "2000-01-01T19:21:01.005Z",
+        "maghrib": "2000-01-01T21:38:55.436Z",
+        "isha": "2000-01-01T23:00:51.417Z"
+      }
+    },
+    {
+      "id": "isna_nyc_2000_01_01_hanafi",
+      "method": "ISNA",
+      "asr": "HANAFI",
+      "date": "2000-01-01",
+      "timezone": "America/New_York",
+      "latitude": 40.7128,
+      "longitude": -74.006,
+      "times_utc_iso": {
+        "fajr": "2000-01-01T10:58:08.009Z",
+        "sunrise": "2000-01-01T12:20:03.718Z",
+        "dhuhr": "2000-01-01T16:59:25.539Z",
+        "asr": "2000-01-01T19:58:13.664Z",
+        "maghrib": "2000-01-01T21:38:55.436Z",
+        "isha": "2000-01-01T23:00:51.417Z"
+      }
+    },
+    {
+      "id": "isna_nyc_2026_06_21_std",
+      "method": "ISNA",
+      "asr": "STANDARD",
+      "date": "2026-06-21",
+      "timezone": "America/New_York",
+      "latitude": 40.7128,
+      "longitude": -74.006,
+      "times_utc_iso": {
+        "fajr": "2026-06-21T07:45:07.033Z",
+        "sunrise": "2026-06-21T09:25:01.966Z",
+        "dhuhr": "2026-06-21T16:57:53.742Z",
+        "asr": "2026-06-21T20:58:11.287Z",
+        "maghrib": "2026-06-22T00:30:45.098Z",
+        "isha": "2026-06-22T02:10:39.644Z"
+      }
+    },
+    {
+      "id": "mwl_london_2026_03_20_std",
+      "method": "MWL",
+      "asr": "STANDARD",
+      "date": "2026-03-20",
+      "timezone": "Europe/London",
+      "latitude": 51.5074,
+      "longitude": -0.1278,
+      "times_utc_iso": {
+        "fajr": "2026-03-20T04:10:00.136Z",
+        "sunrise": "2026-03-20T06:03:24.514Z",
+        "dhuhr": "2026-03-20T12:07:58.422Z",
+        "asr": "2026-03-20T15:25:35.671Z",
+        "maghrib": "2026-03-20T18:13:32.806Z",
+        "isha": "2026-03-20T20:00:26.823Z"
+      }
+    },
+    {
+      "id": "mwl_jakarta_2023_05_22_std",
+      "method": "MWL",
+      "asr": "STANDARD",
+      "date": "2023-05-22",
+      "timezone": "Asia/Jakarta",
+      "latitude": -6.6433,
+      "longitude": 106.1873,
+      "times_utc_iso": {
+        "fajr": "2023-05-21T21:44:46.152Z",
+        "sunrise": "2023-05-21T22:58:09.902Z",
+        "dhuhr": "2023-05-22T04:51:53.644Z",
+        "asr": "2023-05-22T08:13:51.087Z",
+        "maghrib": "2023-05-22T10:45:34.450Z",
+        "isha": "2023-05-22T11:54:44.831Z"
+      }
+    },
+    {
+      "id": "mwl_sydney_2026_12_21_std",
+      "method": "MWL",
+      "asr": "STANDARD",
+      "date": "2026-12-21",
+      "timezone": "Australia/Sydney",
+      "latitude": -33.8688,
+      "longitude": 151.2093,
+      "times_utc_iso": {
+        "fajr": "2026-12-20T16:56:15.044Z",
+        "sunrise": "2026-12-20T18:40:38.433Z",
+        "dhuhr": "2026-12-21T01:53:00.966Z",
+        "asr": "2026-12-21T05:37:58.789Z",
+        "maghrib": "2026-12-21T09:05:24.265Z",
+        "isha": "2026-12-21T10:42:55.471Z"
+      }
+    },
+    {
+      "id": "egypt_cairo_2026_09_22_std",
+      "method": "EGYPT",
+      "asr": "STANDARD",
+      "date": "2026-09-22",
+      "timezone": "Africa/Cairo",
+      "latitude": 30.0444,
+      "longitude": 31.2357,
+      "times_utc_iso": {
+        "fajr": "2026-09-22T02:16:16.758Z",
+        "sunrise": "2026-09-22T03:43:15.817Z",
+        "dhuhr": "2026-09-22T09:47:47.756Z",
+        "asr": "2026-09-22T13:15:10.515Z",
+        "maghrib": "2026-09-22T15:51:52.379Z",
+        "isha": "2026-09-22T17:09:16.991Z"
+      }
+    },
+    {
+      "id": "egypt_cairo_2026_09_22_hanafi",
+      "method": "EGYPT",
+      "asr": "HANAFI",
+      "date": "2026-09-22",
+      "timezone": "Africa/Cairo",
+      "latitude": 30.0444,
+      "longitude": 31.2357,
+      "times_utc_iso": {
+        "fajr": "2026-09-22T02:16:16.758Z",
+        "sunrise": "2026-09-22T03:43:15.817Z",
+        "dhuhr": "2026-09-22T09:47:47.756Z",
+        "asr": "2026-09-22T14:09:15.059Z",
+        "maghrib": "2026-09-22T15:51:52.379Z",
+        "isha": "2026-09-22T17:09:16.991Z"
+      }
+    },
+    {
+      "id": "karachi_karachi_2026_01_15_std",
+      "method": "KARACHI",
+      "asr": "STANDARD",
+      "date": "2026-01-15",
+      "timezone": "Asia/Karachi",
+      "latitude": 24.8607,
+      "longitude": 67.0011,
+      "times_utc_iso": {
+        "fajr": "2026-01-15T00:58:22.962Z",
+        "sunrise": "2026-01-15T02:18:32.987Z",
+        "dhuhr": "2026-01-15T07:41:20.378Z",
+        "asr": "2026-01-15T10:43:43.471Z",
+        "maghrib": "2026-01-15T13:04:18.321Z",
+        "isha": "2026-01-15T14:24:27.626Z"
+      }
+    },
+    {
+      "id": "karachi_karachi_2026_01_15_hanafi",
+      "method": "KARACHI",
+      "asr": "HANAFI",
+      "date": "2026-01-15",
+      "timezone": "Asia/Karachi",
+      "latitude": 24.8607,
+      "longitude": 67.0011,
+      "times_utc_iso": {
+        "fajr": "2026-01-15T00:58:22.962Z",
+        "sunrise": "2026-01-15T02:18:32.987Z",
+        "dhuhr": "2026-01-15T07:41:20.378Z",
+        "asr": "2026-01-15T11:28:22.881Z",
+        "maghrib": "2026-01-15T13:04:18.321Z",
+        "isha": "2026-01-15T14:24:27.626Z"
+      }
+    },
+    {
+      "id": "tehran_tehran_2026_03_21_std",
+      "method": "TEHRAN",
+      "asr": "STANDARD",
+      "date": "2026-03-21",
+      "timezone": "Asia/Tehran",
+      "latitude": 35.6892,
+      "longitude": 51.389,
+      "times_utc_iso": {
+        "fajr": "2026-03-21T01:13:16.389Z",
+        "sunrise": "2026-03-21T02:37:03.602Z",
+        "dhuhr": "2026-03-21T08:41:39.161Z",
+        "asr": "2026-03-21T12:09:06.244Z",
+        "maghrib": "2026-03-21T15:04:54.503Z",
+        "isha": "2026-03-21T15:52:07.933Z"
+      }
+    },
+    {
+      "id": "tehran_tehran_2026_03_21_hanafi",
+      "method": "TEHRAN",
+      "asr": "HANAFI",
+      "date": "2026-03-21",
+      "timezone": "Asia/Tehran",
+      "latitude": 35.6892,
+      "longitude": 51.389,
+      "times_utc_iso": {
+        "fajr": "2026-03-21T01:13:16.389Z",
+        "sunrise": "2026-03-21T02:37:03.602Z",
+        "dhuhr": "2026-03-21T08:41:39.161Z",
+        "asr": "2026-03-21T13:01:47.960Z",
+        "maghrib": "2026-03-21T15:04:54.503Z",
+        "isha": "2026-03-21T15:52:07.933Z"
+      }
+    },
+    {
+      "id": "jafari_qom_2026_12_21_std",
+      "method": "JAFARI",
+      "asr": "STANDARD",
+      "date": "2026-12-21",
+      "timezone": "Asia/Tehran",
+      "latitude": 34.6401,
+      "longitude": 50.8764,
+      "times_utc_iso": {
+        "fajr": "2026-12-21T02:19:17.432Z",
+        "sunrise": "2026-12-21T03:39:28.284Z",
+        "dhuhr": "2026-12-21T08:34:29.169Z",
+        "asr": "2026-12-21T11:11:36.060Z",
+        "maghrib": "2026-12-21T13:46:47.494Z",
+        "isha": "2026-12-21T14:39:25.563Z"
+      }
+    },
+    {
+      "id": "makkah_makkah_2026_05_01_std",
+      "method": "MAKKAH",
+      "asr": "STANDARD",
+      "date": "2026-05-01",
+      "timezone": "Asia/Riyadh",
+      "latitude": 21.4225,
+      "longitude": 39.8262,
+      "times_utc_iso": {
+        "fajr": "2026-05-01T01:28:44.703Z",
+        "sunrise": "2026-05-01T02:49:53.763Z",
+        "dhuhr": "2026-05-01T09:17:49.173Z",
+        "asr": "2026-05-01T12:39:00.215Z",
+        "maghrib": "2026-05-01T15:46:01.351Z",
+        "isha": "2026-05-01T17:16:01.351Z"
+      }
+    }
+  ]
+}
