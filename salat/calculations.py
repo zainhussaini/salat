@@ -24,7 +24,7 @@ def eot_decl(time: dt.datetime) -> "tuple[dt.timedelta, float]":
         time (datetime): time to calculate equation of time and declination for
 
     Returns:
-        float: equation of time (in minutes)
+        timedelta: equation of time
         float: declination of sun (in radians)
     """
     # January 1, 2000 at noon in UTC
@@ -57,24 +57,9 @@ def eot_decl(time: dt.datetime) -> "tuple[dt.timedelta, float]":
     # put lam in range [0, 2*pi)
     lam = lam % (2 * math.pi)
 
-    # if tan(lam) is infinity, alpha = lam, otherwise use atan equation and
-    # match quadrant
-    if math.isclose(math.cos(lam), 0):
-        alpha = lam
-    else:
-        alpha = math.atan(math.cos(epsilon) * math.tan(lam))
-        if lam < math.pi / 2:
-            assert 0 <= alpha < math.pi / 2
-        elif lam < math.pi * 3 / 2:
-            alpha += math.pi
-            assert math.pi / 2 <= alpha < math.pi * 3 / 2
-        else:
-            alpha += 2 * math.pi
-            assert math.pi * 3 / 2 <= alpha < 2 * math.pi
+    alpha = math.atan2(math.cos(epsilon) * math.sin(lam), math.cos(lam)) % (2 * math.pi)
 
-    eot_rad = M + lam_p - alpha
-    if eot_rad > math.pi:
-        eot_rad -= 2 * math.pi
+    eot_rad = (M + lam_p - alpha + math.pi) % (2 * math.pi) - math.pi
 
     eot_min = eot_rad / (2 * math.pi) * 60 * 24
     eot = dt.timedelta(minutes=eot_min)
@@ -100,7 +85,7 @@ def kepler_solve(M: float, e: float) -> float:
     E = M
     for _ in range(MAX_ITERATIONS):
         # E = M + e * math.sin(E)
-        if math.isclose(E, M + e * math.sin(E)):
+        if math.isclose(E, M + e * math.sin(E), abs_tol=1e-12):
             return E
         
         E = E - (E - e * math.sin(E) - M) / (1 - e * math.cos(E))
@@ -117,7 +102,7 @@ def calc_altitude(shadow_factor: float, declination: float, latitude: float) -> 
         latitude (float): The latitude in degrees North
 
     Returns:
-        float: The Sun's altitude below the horizon in radians
+        float: The Sun's altitude above the horizon in radians
     """
     phi = math.radians(latitude)
     delta = declination
@@ -189,6 +174,12 @@ def linear_interpolation(
     for _ in range(MAX_ITERATIONS):
         if math.isclose((guess1 - guess2).total_seconds(), 0, abs_tol=TIME_TOLERANCE_SECONDS):
             return guess1
+        if diff1 == dt.timedelta(0):
+            return guess1
+        if diff2 == dt.timedelta(0):
+            return guess2
+        if diff2 == diff1:
+            raise RuntimeError("Zero slope encountered; did not converge")
 
         guess3 = guess1 - diff1 * ((guess2 - guess1) / (diff2 - diff1))
         diff3 = diff_function(guess3)
@@ -198,20 +189,29 @@ def linear_interpolation(
     raise RuntimeError("Did not converge")
 
 
-def time_zenith(date: dt.date, longitude: float) -> dt.datetime:
+def time_zenith(
+    date: dt.date,
+    longitude: float,
+    timezone: dt.tzinfo,
+) -> dt.datetime:
     """Calculates time of Sun reaching its zenith on a date.
 
     Args:
-        date (date): The utc date for which the zenith should be found
+        date (date): The calendar date in ``timezone`` for which the zenith should be found
         longitude (float): The longitude in degrees East
+        timezone (tzinfo): Timezone interpreting ``date``
 
     Returns:
-        datetime: The specific time of zenith. The zenith found will be the closest to utc noon on
-            the given date
+        datetime: The specific UTC time of zenith whose local date in ``timezone`` is ``date``
     """
     # Calculate when sun will be at zenith ignoring equation of time (eot)
     utc_noon = dt.datetime(date.year, date.month, date.day, 12, tzinfo=dt.timezone.utc)
-    time_zenith_approx = utc_noon - dt.timedelta(hours=longitude/15)
+    # Shift utc_noon so mean solar noon lands on `date` in `timezone`
+    # (e.g. UTC+13/+14 zones with negative longitudes near the International Date Line).
+    time_zenith_approx = utc_noon - dt.timedelta(hours=longitude / 15)
+    day_shift = (date - time_zenith_approx.astimezone(timezone).date()).days
+    if day_shift:
+        utc_noon += dt.timedelta(days=day_shift)
 
     # The equation of time depends on the date (and therefore changes slightly
     # over the day) the time of zenith depends on the equation of time. therefore
@@ -221,22 +221,80 @@ def time_zenith(date: dt.date, longitude: float) -> dt.datetime:
 
     # x is the datetime guess
     # f(x) is the difference between time calculated using the guess's
-    #   declination and the guess itself
+    #   eot and the guess itself
     # here x is guess and f(x) is diff (found with calc_difference)
 
-    def calc_difference(guess: dt.datetime) -> dt.timedelta:
-        """Using guess to calculate eot, calculate the time of dhuhr, and return
-        difference between guess and calculated dhuhr.
-        """
-        eot, _ = eot_decl(guess)
-        actual = utc_noon - dt.timedelta(hours=longitude/15) - eot
-        return actual - guess
+    def solve_for_utc_noon(noon: dt.datetime) -> dt.datetime:
+        approx = noon - dt.timedelta(hours=longitude / 15)
 
-    # eot is usually between -14 to +16 minutes, so bound that by guess1 and guess2
-    guess1 = time_zenith_approx - dt.timedelta(minutes=20)
-    guess2 = time_zenith_approx + dt.timedelta(minutes=20)
+        def calc_difference(guess: dt.datetime) -> dt.timedelta:
+            """Using guess to calculate eot, calculate the time of dhuhr, and return
+            difference between guess and calculated dhuhr.
+            """
+            eot, _ = eot_decl(guess)
+            actual = approx - eot
+            return actual - guess
 
-    return linear_interpolation(calc_difference, guess1, guess2)
+        # eot is usually between -14 to +16 minutes, so bound that by guess1 and guess2
+        guess1 = approx - dt.timedelta(minutes=20)
+        guess2 = approx + dt.timedelta(minutes=20)
+        return linear_interpolation(calc_difference, guess1, guess2)
+
+    zenith = solve_for_utc_noon(utc_noon)
+
+    # Re-solve if EoT pushed zenith across local midnight
+    final_shift = (date - zenith.astimezone(timezone).date()).days
+    if final_shift:
+        zenith = solve_for_utc_noon(utc_noon + dt.timedelta(days=final_shift))
+
+    return zenith
+
+
+def _solar_altitude(
+    time: dt.datetime,
+    mean_solar_noon: dt.datetime,
+    latitude: float,
+) -> "tuple[float, float]":
+    """Returns (altitude_rad, declination_rad) of the Sun at ``time``."""
+    eot, declination = eot_decl(time)
+    apparent_noon = mean_solar_noon - eot
+    hour_rad = (time - apparent_noon).total_seconds() / 86400 * 2 * math.pi
+    phi = math.radians(latitude)
+    sin_alt = (
+        math.sin(phi) * math.sin(declination)
+        + math.cos(phi) * math.cos(declination) * math.cos(hour_rad)
+    )
+    sin_alt = max(-1.0, min(1.0, sin_alt))
+    return math.asin(sin_alt), declination
+
+
+def _bisect_time(
+    diff_function: Callable[[dt.datetime], float],
+    low: dt.datetime,
+    high: dt.datetime,
+) -> dt.datetime:
+    """Finds a root of ``diff_function`` in ``[low, high]`` via bisection."""
+    f_low = diff_function(low)
+    if f_low == 0:
+        return low
+    f_high = diff_function(high)
+    if f_high == 0:
+        return high
+    if (f_low < 0) == (f_high < 0):
+        raise ValueError("Sun does not reach altitude")
+
+    for _ in range(MAX_ITERATIONS):
+        mid = low + (high - low) / 2
+        if math.isclose((high - low).total_seconds(), 0, abs_tol=TIME_TOLERANCE_SECONDS):
+            return mid
+        f_mid = diff_function(mid)
+        if f_mid == 0:
+            return mid
+        if (f_mid < 0) == (f_low < 0):
+            low, f_low = mid, f_mid
+        else:
+            high, f_high = mid, f_high
+    raise RuntimeError("Did not converge")
 
 
 def time_altitude(
@@ -262,42 +320,22 @@ def time_altitude(
         datetime: The time on the given date when Sun's altitude is as given and it is either rising
             or setting, depending on value of rising
     """
-    # TODO: error checking to see if altitude is possible. timedelta_at_altitude will handle it
-    # probably, but make it more explicit
+    # Recover mean solar noon (without EoT) so EoT can be re-evaluated at each guess.
+    eot_zenith, _ = eot_decl(zenith)
+    mean_solar_noon = zenith + eot_zenith
 
-    # The declination depends on the date (and therefore changes slightly over the day), and the
-    # time when the sun is at a given altitude depends on the declination therefore this is a
-    # circular dependency, so use interpolation method to find solution. However equation of time is
-    # periodic over year scales, so this is not that necessary, but also only takes 3 iterations
-    # usually.
-
-    # x is the datetime guess
-    # f(x) is the difference between time calculated using the guess's declination and the guess
-    #   itself
-    # here x is guess and f(x) is diff (found with calc_difference)
-
-    def calc_difference(guess: dt.datetime) -> dt.timedelta:
-        """Using guess to calculate declination, calculate the time of when Sun is at altitude, and
-        return difference between guess and calculated time.
-        """
-        _, declination = eot_decl(guess)
-        T = timedelta_at_altitude(altitude, declination, latitude)
-        if rising:
-            actual = zenith - T
-        else:
-            actual = zenith + T
-        return actual - guess
+    def calc_difference(guess: dt.datetime) -> float:
+        alt, _ = _solar_altitude(guess, mean_solar_noon, latitude)
+        return alt - altitude
 
     if rising:
-        # start guesses at zenith and 12 hours before zenith to bound solution
-        guess1 = zenith - dt.timedelta(hours=12)
-        guess2 = zenith
+        low = zenith - dt.timedelta(hours=12)
+        high = zenith
     else:
-        # start guesses at zenith and 12 hours after zenith to bound solution
-        guess1 = zenith
-        guess2 = zenith + dt.timedelta(hours=12)
+        low = zenith
+        high = zenith + dt.timedelta(hours=12)
 
-    return linear_interpolation(calc_difference, guess1, guess2)
+    return _bisect_time(calc_difference, low, high)
 
 
 def time_shadow_factor(
@@ -320,35 +358,19 @@ def time_shadow_factor(
         datetime: The time on the given date when shadow factor is as given and it is either rising
             or setting, depending on value of rising
     """
-    # The declination depends on the date (and therefore changes slightly over the day) the time
-    # when the sun is at a given altitude depends on the declination therefore this is a circular
-    # dependency, so use interpolation method to find solution
+    eot_zenith, _ = eot_decl(zenith)
+    mean_solar_noon = zenith + eot_zenith
 
-    # x is the datetime guess
-    # f(x) is the difference between time calculated using the guess's
-    #   declination and the guess itself
-    # here x is guess and f(x) is diff (found with calc_difference)
-
-    def calc_difference(guess: dt.datetime) -> dt.timedelta:
-        """Using guess to calculate declination, calculate the time of when shadow is at given
-        length, and return difference between guess and calculated time.
-        """
-        _, declination = eot_decl(guess)
-        altitude = calc_altitude(shadow_factor, declination, latitude)
-        T = timedelta_at_altitude(altitude, declination, latitude)
-        if rising:
-            actual = zenith - T
-        else:
-            actual = zenith + T
-        return actual - guess
+    def calc_difference(guess: dt.datetime) -> float:
+        alt, declination = _solar_altitude(guess, mean_solar_noon, latitude)
+        target_alt = calc_altitude(shadow_factor, declination, latitude)
+        return alt - target_alt
 
     if rising:
-        # start guesses at zenith and 12 hours before zenith to bound solution
-        guess1 = zenith - dt.timedelta(hours=12)
-        guess2 = zenith
+        low = zenith - dt.timedelta(hours=12)
+        high = zenith
     else:
-        # start guesses at zenith and 12 hours after zenith to bound solution
-        guess1 = zenith
-        guess2 = zenith + dt.timedelta(hours=12)
+        low = zenith
+        high = zenith + dt.timedelta(hours=12)
 
-    return linear_interpolation(calc_difference, guess1, guess2)
+    return _bisect_time(calc_difference, low, high)

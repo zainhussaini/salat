@@ -21,9 +21,10 @@ def test_prayer_times_execution(calc_method, asr_method, date, timezone, longitu
     Tests that salat.calc_times executes without raising exceptions 
     for a wide range of valid geographical and temporal inputs.
     """
-    # The hijri_converter package only supports dates 1 August 1924 CE to 16 November 2077 CE.
+    # hijridate only supports dates 1 August 1924 CE to 16 November 2077 CE;
+    # MakkahMethod looks up date + 1 day for the Hijri day beginning at Maghrib.
     if calc_method == CalculationMethod.MAKKAH:
-        assume(dt.date(1924, 8, 1) <= date <= dt.date(2077, 11, 16))
+        assume(dt.date(1924, 8, 1) <= date <= dt.date(2077, 11, 15))
 
     try:
         pt = salat.PrayerTimes(calc_method, asr_method)

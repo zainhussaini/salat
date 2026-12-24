@@ -23,7 +23,7 @@ dependencies = []
 Homepage = "https://github.com/zainhussaini/salat"
 
 [project.optional-dependencies]
-full = ["hijri-converter"]
+full = ["hijridate"]
 test = [
     "hypothesis",
     "pytest",

@@ -80,12 +80,12 @@ Output
 ```
 Name     Time
 -------  ---------------------------
-fajr     01/01/2000, 05:58:15 AM EST
-sunrise  01/01/2000, 07:20:09 AM EST
+fajr     01/01/2000, 05:58:08 AM EST
+sunrise  01/01/2000, 07:20:03 AM EST
 dhuhr    01/01/2000, 11:59:25 AM EST
-asr      01/01/2000, 02:20:58 PM EST
-maghrib  01/01/2000, 04:38:50 PM EST
-isha     01/01/2000, 06:00:44 PM EST
+asr      01/01/2000, 02:21:01 PM EST
+maghrib  01/01/2000, 04:38:55 PM EST
+isha     01/01/2000, 06:00:51 PM EST
 ```
 
 ## Planned features

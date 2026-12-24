@@ -33,9 +33,9 @@ class GeneralMethod:
 
         Asr calculation method is provided as an arugment, and Fajr is when Sun is at
         fajr_altitude_deg below the horizon. Isha is similarly when Sun is at isha_altitude_deg
-        below the horizon. Sunrise is when the Sun is 0.833 degrees below the horizon (accounting
+        below the horizon. Sunrise is when the Sun is 50/60 (≈0.833) degrees below the horizon (accounting
         for diameter and atmospheric refraction) and Maghrib is at sunset, which is at the same
-        angle (0.833 degrees) except after noon. Dhuhr is when sun is at it's peak, and Asr is when
+        angle (50/60 degrees) except after noon. Dhuhr is when sun is at it's peak, and Asr is when
         the shadow of an object is either the same length as the height of the object, or twice that
         length, depending on the asr_method provided.
 
@@ -60,7 +60,7 @@ class GeneralMethod:
 
         self.fajr_altitude = -math.radians(fajr_altitude_deg)
         self.isha_altitude = -math.radians(isha_altitude_deg)
-        self.sunset_altitude = -math.radians(0.833)
+        self.sunset_altitude = -math.radians(50 / 60)
 
     def calc_times(
         self, date: dt.date, timezone: dt.tzinfo, longitude: float, latitude: float
@@ -78,7 +78,7 @@ class GeneralMethod:
             dict[str, dt.datetime]: dictionary from time of interest (string) to time
         """
         # use zenith as reference point for other calculations.
-        zenith = time_zenith(date, longitude)
+        zenith = time_zenith(date, longitude, timezone)
 
         fajr = time_altitude(zenith, self.fajr_altitude, latitude, True)
         sunrise = time_altitude(zenith, self.sunset_altitude, latitude, True)
@@ -110,9 +110,9 @@ class TehranMethod(GeneralMethod):
         times = super().calc_times(date, timezone, longitude, latitude)
 
         # maghrib time is different
-        zenith = time_zenith(date, longitude)
-        magrib_altitude = -math.radians(4.5)
-        times["maghrib"] = time_altitude(zenith, magrib_altitude, latitude, rising=False).astimezone(timezone)
+        zenith = times["dhuhr"].astimezone(dt.timezone.utc)
+        maghrib_altitude = -math.radians(4.5)
+        times["maghrib"] = time_altitude(zenith, maghrib_altitude, latitude, rising=False).astimezone(timezone)
 
         return times
 
@@ -127,9 +127,9 @@ class JafariMethod(GeneralMethod):
         times = super().calc_times(date, timezone, longitude, latitude)
 
         # maghrib time is different
-        zenith = time_zenith(date, longitude)
-        magrib_altitude = -math.radians(4)
-        times["maghrib"] = time_altitude(zenith, magrib_altitude, latitude, rising=False).astimezone(timezone)
+        zenith = times["dhuhr"].astimezone(dt.timezone.utc)
+        maghrib_altitude = -math.radians(4)
+        times["maghrib"] = time_altitude(zenith, maghrib_altitude, latitude, rising=False).astimezone(timezone)
 
         return times
 
@@ -138,29 +138,44 @@ class MakkahMethod(GeneralMethod):
     """Uses Fajr angle 18.5 deg, Isha 90 minutes after Maghrib in general and
     120 during Ramadan.
 
-    Note that Ramadan is calculated with additional dependency hijri-converter
+    Note that Ramadan is calculated with additional dependency hijridate
     """
 
     def __init__(self, asr_method: AsrMethod = AsrMethod.STANDARD):
         try:
-            import hijri_converter
+            import hijridate
         except ImportError:
-            raise ImportError("Install hijri-converter to use MakkahMethod")
+            raise ImportError("Install hijridate to use MakkahMethod")
 
         # Isha angle not used, so use Fajr angle as substitute
         super().__init__(18.5, 18.5, asr_method=asr_method)
 
     def calc_times(self, date: dt.date, timezone: dt.tzinfo, longitude: float, latitude: float):
-        from hijri_converter import Gregorian
+        from hijridate import Gregorian
 
-        times = super().calc_times(date, timezone, longitude, latitude)
+        zenith = time_zenith(date, longitude, timezone)
+        fajr = time_altitude(zenith, self.fajr_altitude, latitude, True)
+        sunrise = time_altitude(zenith, self.sunset_altitude, latitude, True)
+        asr = time_shadow_factor(zenith, self.shadow_factor, latitude, False)
+        maghrib = time_altitude(zenith, self.sunset_altitude, latitude, False)
 
-        hijri_date = Gregorian(date.year, date.month, date.day).to_hijri()
-        if hijri_date.month == 9:
-            times["isha"] = times["maghrib"] + dt.timedelta(minutes=120)
-        else:
-            times["isha"] = times["maghrib"] + dt.timedelta(minutes=90)
+        # In the Islamic calendar the new day begins at Maghrib, so Isha after
+        # today's Maghrib belongs to the next Gregorian date's Hijri day.
+        next_date = date + dt.timedelta(days=1)
+        hijri_date = Gregorian(next_date.year, next_date.month, next_date.day).to_hijri()
+        isha_offset = 120 if hijri_date.month == 9 else 90
+        isha = maghrib + dt.timedelta(minutes=isha_offset)
 
+        times = {
+            "fajr": fajr,
+            "sunrise": sunrise,
+            "dhuhr": zenith,
+            "asr": asr,
+            "maghrib": maghrib,
+            "isha": isha,
+        }
+        for name in times:
+            times[name] = times[name].astimezone(timezone)
         return times
 
 
